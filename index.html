@@ -52,15 +52,29 @@
 'use strict';
 var FACE = window.FACE_BASE || 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13';
 var Q = {}; location.hash.replace(/^#/, '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) Q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
-try { if (Q.t) history.replaceState(null, '', location.pathname); } catch (e) {}   // token address bar me na dikhe
+// link ka data is tab me yaad rakho (Try again / back par kaam aaye), phir address bar se hata do
+try { if (Q.t) { sessionStorage.setItem('ci_q', JSON.stringify(Q)); history.replaceState(null, '', location.pathname); } else Q = JSON.parse(sessionStorage.getItem('ci_q') || '{}'); } catch (e) {}
 var S = { info: null, geo: null, geoErr: '', stream: null, face: 0, box: null, busy: false, loop: 0, lib: null, timer: 0 };
 var $ = function (s) { return document.querySelector(s); };
 function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function pad(n) { return String(n).padStart(2, '0'); }
+// company-domain link (/a/macros/<domain>/) bahar ke page ko jawab nahi deta: pehle aam link (/macros/s/…) try karo
+var APIS = (function () { var u = Q.api || '', g = u.replace(/\/a\/macros\/[^/]+\//, '/macros/'); return g !== u ? [g, u] : [u]; })();
 function api(action, payload) {
-  return fetch(Q.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ api: 'att', t: Q.t, action: action, payload: payload || {} }) })
-    .then(function (r) { if (!r.ok) throw new Error('Server error (' + r.status + '). Try again.'); return r.json(); })
-    .then(function (j) { if (!j.ok) { var e = new Error(j.error); e.code = j.code; throw e; } return j.data; });
+  var body = JSON.stringify({ api: 'att', t: Q.t, action: action, payload: payload || {} });
+  var tryAt = function (i) {
+    return fetch(APIS[i], { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(function (r) { if (!r.ok) throw new Error('Server error (' + r.status + '). Try again.'); return r.text(); })
+      .then(function (t) { if (i) APIS.unshift(APIS.splice(i, 1)[0]); try { return JSON.parse(t); } catch (e) { var x = new Error('NOJSON'); x.net = 1; throw x; } })
+      .catch(function (e) {
+        if (e instanceof TypeError || e.net) {   // network / login page / CORS
+          if (i + 1 < APIS.length) return tryAt(i + 1);
+          var m = new Error('Could not reach Akasa One from this page. Ask the admin to check that the Akasa One deployment has access "Anyone". (' + (e.message === 'NOJSON' ? 'login page returned' : e.message) + ')'); m.code = 'NET'; throw m;
+        }
+        throw e;
+      });
+  };
+  return tryAt(0).then(function (j) { if (!j.ok) { var e = new Error(j.error); e.code = j.code; throw e; } return j.data; });
 }
 function fatal(msg) { stopCam(); $('#app').innerHTML = '<div class="wrap" style="grid-template-columns:1fr;max-width:520px"><div class="card"><div class="err" style="margin:0">' + esc(msg) + '</div><button class="ghost" id="bk">Back to Akasa One</button></div></div>'; $('#bk').onclick = back; }
 function back() { stopCam(); try { window.close(); } catch (e) {} setTimeout(function () { var b = $('#bk'); if (b) b.textContent = 'You can close this tab now'; }, 300); }
@@ -68,15 +82,16 @@ function initials(n) { return String(n || '?').split(/\s+/).map(function (w) { r
 function tdate(d) { var p = d.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }); }
 function distM(a, b, c, d) { var R = 6371000, r = Math.PI / 180, x = Math.sin((c - a) * r / 2), y = Math.sin((d - b) * r / 2); return Math.round(2 * R * Math.asin(Math.sqrt(x * x + Math.cos(a * r) * Math.cos(c * r) * y * y))); }
 
+function b64json(t) { var b = atob(t.replace(/-/g, '+').replace(/_/g, '/')); return JSON.parse(decodeURIComponent(Array.prototype.map.call(b, function (c) { return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2); }).join(''))); }
 function start() {
-  if (!Q.t || !Q.api) return fatal('Open this page from Akasa One → Attendance → Today → Check in.');
+  if (!Q.t || !Q.d || !Q.back) return fatal('Open this page from Akasa One → Attendance → Today → Check in.');
+  var i; try { i = b64json(Q.d); } catch (e) { return fatal('This check-in link is broken. Open Attendance in Akasa One and tap Check in again.'); }
+  // link ka data → page ka format (pehle ye server se aata tha)
+  S.info = { me: { name: i.name, emp_no: i.emp, mode: i.mode }, dept: i.dept, date: i.date, now: i.now, face: i.face, status: i.status, punch: i.punch, settings: i.st,
+    locations: (i.locs || []).map(function (l) { return { name: l.n, lat: l.lat, lng: l.lng, radius: l.r }; }) };
   loadLib();   // face models background me
-  api('today').then(function (d) {
-    S.info = d;
-    if (!d.me) return fatal('Your email is not linked to an employee yet. Ask HR.');
-    if (d.punch && d.punch.o) return showDone(d.punch, 'All done for today');
-    draw(); getGeo(); startCam();
-  }).catch(function (e) { fatal(e.message); });
+  if (S.info.punch && S.info.punch.o) return showDone(S.info.punch, 'All done for today');
+  draw(); getGeo(); startCam();
 }
 function loadLib() {
   if (S.lib) return S.lib;
@@ -171,10 +186,13 @@ function punch() {
   };
   tryAt(0).then(function (res) {
     if (res.length !== 1) throw new Error(res.length ? 'More than one face. Only you in the frame.' : 'Face not clear. Look straight at the camera and try again.');
-    go.textContent = k === 'out' ? 'Checking out…' : 'Checking in…';
-    return api('punch', { kind: k, lat: S.geo.lat, lng: S.geo.lng, acc: S.geo.acc, desc: Array.prototype.slice.call(res[0].descriptor), dev: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'phone' : 'computer' });
-  }).then(function (r) {
-    stopCam(); showDone({ i: k === 'in' ? r.time : S.info.punch.i, o: k === 'out' ? r.time : '', late: k === 'in' ? r.late : S.info.punch.late, place: r.place, worked: r.worked, status: r.status, first: r.firstFace }, k === 'in' ? 'Checked in at ' + r.time : 'Checked out at ' + r.time);
+    go.textContent = 'Saving in Akasa One…';
+    // nateeja Akasa One khud save karega (aap wahan Google me sign-in ho) — page ko server tak pahunchne ki zaroorat nahi
+    var payload = { kind: k, lat: S.geo.lat, lng: S.geo.lng, acc: S.geo.acc, n: Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
+      desc: Array.prototype.map.call(res[0].descriptor, function (x) { return Math.round(x * 1e4) / 1e4; }), dev: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'phone' : 'computer' };
+    var p = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    stopCam();
+    location.href = Q.back + (Q.back.indexOf('?') >= 0 ? '&' : '?') + 'app=ci&t=' + encodeURIComponent(Q.t) + '&p=' + p;
   }).catch(function (e) {
     S.busy = false; go.textContent = k === 'out' ? 'Check out' : 'Check in'; checks();
     $('#er').innerHTML = '<div class="err">' + esc(e.message) + '</div>';
