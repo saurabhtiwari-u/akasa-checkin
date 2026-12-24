@@ -18,7 +18,7 @@
 .cam{position:relative;border-radius:14px;overflow:hidden;background:#0B1530;aspect-ratio:4/3}
 .cam video,.cam canvas,.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .cam img{transform:none}
-.cam .msg{position:absolute;inset:0;display:grid;place-items:center;color:#C9D2E3;text-align:center;padding:20px;font-size:14px;line-height:1.5}
+.cam .msg{position:absolute;inset:0;display:grid;place-items:center;overflow:auto;color:#C9D2E3;text-align:center;padding:20px;font-size:14px;line-height:1.5}
 .cam .tag{position:absolute;left:10px;bottom:10px;background:#0B1530CC;color:#fff;font-size:12.5px;font-weight:700;padding:6px 10px;border-radius:9px;display:flex;gap:6px;align-items:center}
 .cam .tag i{width:8px;height:8px;border-radius:50%;background:#F2B705;display:inline-block}.cam .tag.ok i{background:var(--lime)}.cam .tag.no i{background:#F0645A}
 .guide{position:absolute;left:50%;top:50%;width:44%;height:66%;transform:translate(-50%,-52%);border:2px dashed #ffffff55;border-radius:50%;pointer-events:none}
@@ -42,6 +42,8 @@
 .spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:sp .8s linear infinite;margin:0 auto 10px}@keyframes sp{to{transform:rotate(360deg)}}
 .late{color:var(--warn)}
 @media(max-width:820px){.cam{aspect-ratio:auto;height:44vh;min-height:260px}#go{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5}}
+.chelp{font-size:13px;line-height:1.45;text-align:left;max-width:340px;margin:0 auto;pointer-events:auto}.ctitle{font-weight:800;font-size:15px;margin-bottom:6px;text-align:center}.csteps ol{margin:4px 0 6px 18px;padding:0}.csteps li{margin:2px 0}.cmore{margin-top:6px;opacity:.85;font-size:12px}.cbtn{display:inline-block;margin-top:8px;background:#14895B;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:700;font-size:14px;text-decoration:none;cursor:pointer}.chelp .cbtn{display:block;width:100%;text-align:center}
+.snapic{font-size:34px;margin-bottom:4px}.snapimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.snapbar{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;max-width:360px;background:rgba(11,21,48,.78);border-radius:12px;padding:8px 10px;pointer-events:auto}.snapbar .ok{color:#74C068;font-weight:700}.snapbar .no{color:#F0645A;font-weight:700}.cbtn.sm{display:inline-block!important;width:auto!important;margin:0;padding:8px 14px;font-size:13px}
 </style>
 </head>
 <body>
@@ -126,6 +128,11 @@ function geoState() {
   return ['ok', 'Field: location will be saved', '±' + S.geo.acc + ' m'];
 }
 function camState() {
+  if (S.snap) {
+    if (!S.snapCanvas) return ['wait', 'Take a selfie'];
+    if (S.face === 1) return ['ok', 'Face found', S.info.face ? 'will be matched' : 'first time: becomes your photo'];
+    return ['no', S.face > 1 ? 'More than one face. Retake with only you.' : 'Face not clear. Retake in good light.'];
+  }
   if (S.camErr) return ['no', S.camErr];
   if (!S.stream) return ['wait', 'Camera'];
   if (!S.libOk) return ['wait', 'Getting face check ready…'];
@@ -154,9 +161,87 @@ function startCam() {
     S.stream = st; var v = $('#v'); v.srcObject = st; v.play().catch(function () {});
     v.onloadeddata = function () { camMsg(''); checks(); loadLib().then(function () { S.libOk = true; checks(); detectLoop(); }).catch(function (e) { S.camErr = e.message; checks(); }); };
   }).catch(function (e) {
-    S.camErr = e.name === 'NotAllowedError' ? 'Camera is blocked. Click the camera icon / lock in the address bar → Allow, then reload.' : e.name === 'NotFoundError' ? 'No camera found on this device.' : 'Camera could not start (' + e.name + '). Close other apps using the camera and reload.';
-    camMsg(S.camErr); checks();
+    if (e.name !== 'NotAllowedError') {
+      S.camErr = e.name === 'NotFoundError' ? 'No camera found on this device.' : 'Camera could not start (' + e.name + '). Close other apps using the camera, then tap Retry.';
+      camHelp(S.camErr, ''); return checks();
+    }
+    if (isPhone_() && !inAppBrowser_()) return snapMode_();   // phone: settings ki jagah seedha phone ka camera (koi permission nahi chahiye)
+    S.camErr = 'Camera permission is needed.';
+    camHelp('Camera is blocked', camSteps_('?')); checks();
+    try {
+      navigator.permissions.query({ name: 'camera' }).then(function (q) { camHelp('Camera is blocked', camSteps_(q.state)); }).catch(function () {});
+    } catch (x) {}
   });
+}
+/* ---- Selfie mode: browser camera band ho to phone ka apna camera app (input capture) — permission ki zaroorat nahi ---- */
+function isPhone_() { return /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent || ''); }
+function snapMode_() {
+  S.snap = true; S.camErr = ''; S.snapCanvas = null; S.face = 0;
+  var m = $('#cmsg'); if (!m) return;
+  m.style.display = '';
+  m.innerHTML = '<div class="chelp" style="text-align:center"><div class="snapic">📷</div><div class="ctitle">Take a quick selfie</div>' +
+    '<div style="opacity:.85;margin-bottom:6px">Your phone camera will open. Keep only your face in the photo, in good light.</div>' +
+    '<label class="cbtn" for="snapIn">Open camera</label><input id="snapIn" type="file" accept="image/*" capture="user" style="display:none"></div>';
+  $('#snapIn').onchange = function () { if (this.files && this.files[0]) snapTake_(this.files[0]); this.value = ''; };
+  var tag = $('#tag'); if (tag) tag.style.display = 'none';
+  checks();
+}
+/* Photo me chhote / kamzor dhabbe chehra na gine jaayen: sirf saaf aur bade chehre (frame ka 2%+) */
+function bigFaces_(r, c) {
+  var A = c.width * c.height;
+  var big = r.filter(function (d) { var b = d.box || (d.detection && d.detection.box), sc = d.score || (d.detection && d.detection.score) || 1; return b && b.width * b.height >= 0.02 * A && sc >= 0.5; });
+  return big.length ? big : r;
+}
+function snapTake_(file) {
+  if (file.lastModified && Math.abs(Date.now() - file.lastModified) > 3 * 60 * 1000) {   // gallery ki purani photo nahi chalegi
+    $('#er').innerHTML = '<div class="err">Please take a new selfie now (an old photo cannot be used).</div>'; return;
+  }
+  $('#er').innerHTML = '';
+  var m = $('#cmsg'); m.innerHTML = '<div class="chelp" style="text-align:center">Checking your photo…</div>';
+  var draw = function (img, w, h) {
+    var k = Math.min(1, 720 / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  };
+  var load = window.createImageBitmap ? createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (b) { return draw(b, b.width, b.height); })
+    : new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(draw(i, i.naturalWidth, i.naturalHeight)); }; i.onerror = no; i.src = URL.createObjectURL(file); });
+  load.then(function (c) {
+    S.snapCanvas = c;
+    var cam = $('#cam'), old = cam.querySelector('.snapimg'); if (old) old.remove();
+    c.className = 'snapimg'; cam.insertBefore(c, cam.firstChild);
+    var v = $('#v'); if (v) v.style.display = 'none';
+    return (S.libOk ? Promise.resolve() : loadLib().then(function () { S.libOk = true; })).then(function () {
+      return faceapi.detectAllFaces(c, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.45 }));
+    }).then(function (r) {
+      r = bigFaces_(r, c); S.face = r.length;
+      m.innerHTML = '<div class="snapbar">' + (r.length === 1 ? '<span class="ok">✓ Face found</span>' : '<span class="no">' + (r.length ? 'More than one face' : 'Face not clear') + '</span>') +
+        '<label class="cbtn sm" for="snapIn2">Retake</label><input id="snapIn2" type="file" accept="image/*" capture="user" style="display:none"></div>';
+      m.style.placeItems = 'end center';
+      $('#snapIn2').onchange = function () { if (this.files && this.files[0]) snapTake_(this.files[0]); this.value = ''; };
+      checks();
+    });
+  }).catch(function (e) { S.snapCanvas = null; snapMode_(); $('#er').innerHTML = '<div class="err">Photo could not be read. Please try again.</div>'; });
+}
+/* Camera band ho to saaf steps: kis jagah se Allow karna hai (site / Chrome app / in-app browser) */
+function inAppBrowser_() { var u = navigator.userAgent || ''; return /; wv\)|WhatsApp|FBAN|FBAV|Instagram|Line\/|GSA\//.test(u); }
+function camSteps_(state) {
+  var isAndroid = /Android/i.test(navigator.userAgent || '');
+  if (inAppBrowser_() && isAndroid) {
+    var u = location.href.replace(/^https:\/\//, '');
+    return '<b>This page opened inside another app.</b> The camera works only in Chrome.<br><a class="cbtn" href="intent://' + u + '#Intent;scheme=https;package=com.android.chrome;end">Open in Chrome</a>';
+  }
+  var site = '<b>Allow the camera for this site:</b><ol><li>Tap the <b>🔒 / ⓘ icon</b> at the left of the address bar.</li><li>Tap <b>Permissions</b> (or Site settings) → <b>Camera</b> → <b>Allow</b>.</li><li>Tap <b>Retry</b> below.</li></ol>';
+  var app = '<b>Allow the camera for Chrome:</b><ol><li>Open phone <b>Settings → Apps → Chrome → Permissions</b>.</li><li><b>Camera → Allow</b> (or "Allow only while using").</li><li>Come back and tap <b>Retry</b>.</li></ol>';
+  if (state === 'denied') return site + '<div class="cmore">Still blocked? ' + app.replace('<b>Allow the camera for Chrome:</b>', 'Also check Chrome itself:') + '</div>';
+  if (state === 'prompt' || state === 'granted') return app;   // site allowed / not asked yet, phir bhi mana = Chrome ko phone ne camera nahi diya
+  return site + '<div class="cmore">' + app + '</div>';
+}
+function camHelp(title, html) {
+  var m = $('#cmsg'); if (!m) return;
+  m.style.display = '';
+  m.innerHTML = '<div class="chelp"><div class="ctitle">' + title + '</div>' + (html ? '<div class="csteps">' + html + '</div>' : '') + '<button type="button" class="cbtn" id="camRetry">Retry camera</button></div>';
+  var b = document.getElementById('camRetry');
+  if (b) b.onclick = function () { S.camErr = ''; camMsg('Starting camera…'); checks(); startCam(); };
 }
 function camMsg(t) { var m = $('#cmsg'); if (m) { m.textContent = t; m.style.display = t ? '' : 'none'; } }
 function stopCam() { cancelAnimationFrame(S.loop); clearTimeout(S.loop); if (S.stream) S.stream.getTracks().forEach(function (t) { t.stop(); }); S.stream = null; }
@@ -176,13 +261,15 @@ function paint(v, r) {
   r.forEach(function (d) { var b = d.box; g.strokeStyle = r.length === 1 ? '#74C068' : '#F0645A'; g.lineWidth = 4; var rr = 14; g.beginPath(); g.moveTo(b.x + rr, b.y); g.arcTo(b.x + b.width, b.y, b.x + b.width, b.y + b.height, rr); g.arcTo(b.x + b.width, b.y + b.height, b.x, b.y + b.height, rr); g.arcTo(b.x, b.y + b.height, b.x, b.y, rr); g.arcTo(b.x, b.y, b.x + b.width, b.y, rr); g.stroke(); });
 }
 function punch() {
-  var v = $('#v'), go = $('#go'), k = kind(); if (!v || S.busy) return;
+  var v = $('#v'), go = $('#go'), k = kind(); if ((!v && !S.snapCanvas) || S.busy) return;
   S.busy = true; go.disabled = true; go.textContent = 'Checking your face…'; $('#er').innerHTML = '';
-  var c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+  var c;
+  if (S.snap && S.snapCanvas) c = S.snapCanvas;
+  else { c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); }
   var tryAt = function (i) {   // kai size par try: kisi ek par saaf chehra mil jaaye
     var sz = [416, 512, 320][i];
     return faceapi.detectAllFaces(c, new faceapi.TinyFaceDetectorOptions({ inputSize: sz, scoreThreshold: 0.45 })).withFaceLandmarks().withFaceDescriptors()
-      .then(function (r) { return r.length === 1 || i === 2 ? r : tryAt(i + 1); });
+      .then(function (r) { if (S.snap) r = bigFaces_(r, c); return r.length === 1 || i === 2 ? r : tryAt(i + 1); });
   };
   tryAt(0).then(function (res) {
     if (res.length !== 1) throw new Error(res.length ? 'More than one face. Only you in the frame.' : 'Face not clear. Look straight at the camera and try again.');
@@ -197,7 +284,7 @@ function punch() {
     S.busy = false; go.textContent = k === 'out' ? 'Check out' : 'Check in'; checks();
     $('#er').innerHTML = '<div class="err">' + esc(e.message) + '</div>';
     if (e.code === 'CI') { stopCam(); go.disabled = true; }
-    else detectLoop();
+    else if (!S.snap) detectLoop();
   });
 }
 function showDone(p, title) {
