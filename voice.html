@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Akasa One · Speak</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;font-family:Inter,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;background:#0B1530;color:#EAF0FF;text-align:center}
+#mic{width:104px;height:104px;border-radius:50%;border:0;background:#14895B;color:#fff;cursor:pointer;display:grid;place-items:center}
+#mic svg{width:44px;height:44px}
+#mic.rec{background:#D92D20;animation:p 1.3s infinite}
+#mic:focus-visible,button:focus-visible{outline:3px solid #8FD3B4;outline-offset:3px}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(217,45,32,.55)}70%{box-shadow:0 0 0 22px rgba(217,45,32,0)}100%{box-shadow:0 0 0 0 rgba(217,45,32,0)}}
+@media (prefers-reduced-motion:reduce){#mic.rec{animation:none}}
+#st{font-size:17px;font-weight:700;margin:0}
+#tx{font-size:18px;line-height:1.45;min-height:52px;max-width:440px;margin:0;color:#fff;overflow-wrap:anywhere}
+#hp{font-size:13px;line-height:1.5;color:#A9B7D6;max-width:360px;margin:0}
+#cp{border:1px solid #3A4A75;background:transparent;color:#fff;border-radius:10px;padding:10px 16px;font:600 14px inherit;font-family:inherit;cursor:pointer}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<button id="mic" type="button" aria-label="Start or stop listening"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
+<p id="st" role="status">Starting the mic…</p>
+<p id="tx"></p>
+<p id="hp">The first time, your browser will ask for the mic. Press <b>Allow</b>.</p>
+<button id="cp" type="button" hidden>Copy text</button>
+<script>
+/* Bola hua Hindi text → English letters ("इस महीने" → "is mahine") */
+var HI_EN = {"आई":"aayi","आयी":"aayi","माल":"maal","आज":"aaj","कल":"kal","परसों":"parso","इस":"is","इसी":"isi","पिछले":"pichhle","पिछली":"pichhli","पिछला":"pichhla","महीने":"mahine","महीना":"mahina","माह":"mahine","हफ्ते":"hafte","सप्ताह":"saptah","साल":"saal","वर्ष":"saal","दिन":"din","दिनों":"dino","अब":"ab","अभी":"abhi","तक":"tak","बैटरी":"battery","बैट्री":"battery","बेटरी":"battery","चार्जर":"charger","स्पेयर":"spare","पार्ट्स":"parts","पार्ट":"part","स्कूटी":"scooty","स्कूटर":"scooter","रिक्शा":"rickshaw","ई":"e","ईवी":"ev","इवी":"ev","प्रोडक्ट":"product","आईओटी":"iot","सेल":"sale","सेल्स":"sales","बिक्री":"bikri","बिकी":"biki","बिका":"bika","बिके":"bike","बेची":"bechi","बेचा":"becha","बेचे":"beche","रिटर्न":"return","वापस":"wapas","वापसी":"wapsi","परचेज":"purchase","पर्चेज":"purchase","खरीद":"kharid","खरीदी":"kharidi","खरीदा":"kharida","खरीदे":"kharide","ख़रीदी":"kharidi","वेंडर":"vendor","एंट्री":"entry","एंट्रीज":"entries","इनवॉइस":"invoice","पेमेंट":"payment","रकम":"amount","अमाउंट":"amount","पैसे":"paise","पैसा":"paisa","रुपये":"rupaye","रुपए":"rupaye","ट्रांजिट":"transit","इन":"in","रिजेक्ट":"reject","रिजेक्टेड":"rejected","डेस्क":"desk","एक्सपेंस":"expense","एक्सपेंसेस":"expenses","खर्च":"kharch","खर्चा":"kharcha","खर्चे":"kharche","पार्टी":"party","पेंडिंग":"pending","रिक्वेस्ट":"request","होल्ड":"hold","अटेंडेंस":"attendance","अटेंडेन्स":"attendance","हाजिरी":"hajiri","हाज़िरी":"hajiri","लेट":"late","छुट्टी":"chhutti","छुट्टियां":"chhuttiyan","चेक":"check","मेरी":"meri","मेरा":"mera","मेरे":"mere","आया":"aaya","आए":"aaye","आये":"aaye","नहीं":"nahi","कर्मचारी":"karmchari","लोग":"log","लोगों":"logon","डिपार्टमेंट":"department","कितनी":"kitni","कितना":"kitna","कितने":"kitne","क्या":"kya","है":"hai","हैं":"hai","हुई":"hui","हुआ":"hua","हुए":"hue","की":"ki","का":"ka","के":"ke","को":"ko","में":"me","मे":"me","से":"se","पर":"par","और":"aur","या":"ya","बताओ":"batao","बताइए":"bataiye","बताइये":"bataiye","बता":"bata","दो":"do","दिखाओ":"dikhao","दिखाइए":"dikhaiye","कुल":"kul","टोटल":"total","कौन":"kaun","कौनसा":"kaunsa","कौनसी":"kaunsi","सा":"sa","सी":"si","किस":"kis","किसने":"kisne","ने":"ne","गई":"gayi","गयी":"gayi","गया":"gaya","रही":"rahi","रहा":"raha","थी":"thi","था":"tha","थे":"the","हमारी":"hamari","हमने":"humne","सब":"sab","सभी":"sabhi","हर":"har","वाली":"wali","वाले":"wale","सबसे":"sabse","ज्यादा":"zyada","ज़्यादा":"zyada","कम":"kam","टॉप":"top","तुलना":"tulna","मुकाबले":"mukable","कंपेयर":"compare","बढ़ी":"badhi","बढ़ा":"badha","बढी":"badhi","घटी":"ghati","घटा":"ghata","ग्रोथ":"growth","वाइज":"wise","वाइज़":"wise","वार":"wise","रीजन":"region","रीज़न":"region","राज्य":"rajya","स्टेट":"state","टेबल":"table","लिस्ट":"list","बिहार":"bihar","असम":"assam","दिल्ली":"delhi","पंजाब":"punjab","झारखंड":"jharkhand","ओडिशा":"odisha","उड़ीसा":"odisha","बंगाल":"bengal","छत्तीसगढ़":"cg","यूपी":"up","एमपी":"mp","ईस्ट":"east","वेस्ट":"west","नॉर्थ":"north","साउथ":"south","जनवरी":"january","फरवरी":"february","मार्च":"march","अप्रैल":"april","मई":"may","जून":"june","जुलाई":"july","अगस्त":"august","सितंबर":"september","सितम्बर":"september","अक्टूबर":"october","नवंबर":"november","नवम्बर":"november","दिसंबर":"december","दिसम्बर":"december","यह":"yeh","वह":"woh","हम":"hum","नाम":"naam","भी":"bhi","तो":"to","ही":"hi","स्टॉक":"stock","टारगेट":"target","डीलर":"dealer","कंपनी":"company","स्टेटस":"status","ऑर्डर":"order","रिपोर्ट":"report","कस्टमर":"customer","क्यों":"kyu","क्यूं":"kyu","इनट्रांजिट":"in-transit","लॉजिस्टिक्स":"logistics","अकाउंट्स":"accounts","सर्विस":"service","वोल्ट":"volt","ओईएम":"oem","रिटेल":"retail","लीजिंग":"leasing","अकासा":"akasa","आकासा":"akasa","क्लोज्ड":"closed","टुडे":"today","मंथ":"month","लास्ट":"last"};
+function hiToEn(t) {
+  var C = { 'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'n','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'n','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h','ळ':'l' },
+    N = { 'क':'q','ख':'kh','ग':'g','ज':'z','ड':'d','ढ':'dh','फ':'f' }, V = { 'अ':'a','आ':'aa','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'ai','ऑ':'o','ओ':'o','औ':'au','ऍ':'e' }, M = { 'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'ai','ॉ':'o','ो':'o','ौ':'au','ॅ':'e' };
+  t = String(t || '').normalize('NFC').replace(/[०-९]/g, function (d) { return d.charCodeAt(0) - 0x966; }).replace(/।/g, '.');
+  return t.replace(/[\u0900-\u097f]+/g, function (w) {
+    if (HI_EN[w]) return HI_EN[w];
+    var u = [], ch = w.normalize('NFD').split('');
+    for (var i = 0; i < ch.length; i++) {
+      var c = ch[i];
+      if (C[c]) { var k = C[c]; if (ch[i + 1] === '\u093c') { k = N[c] || k; i++; } var n = ch[i + 1]; if (M[n]) { u.push([k, M[n]]); i++; } else if (n === '\u094d') { u.push([k, '']); i++; } else u.push([k, '*']); }
+      else if (V[c]) u.push(['', V[c]]); else if ((c === 'ं' || c === 'ँ') && u.length) { var l = u[u.length - 1]; if (l[1] === '*') l[1] = 'a'; u.push(['n', '']); } else if (c === 'ः') u.push(['h', '']);
+    }
+    for (i = u.length - 1; i >= 0; i--) if (u[i][1] === '*') { var last = i === u.length - 1 && i > 0, mid = i > 0 && i < u.length - 1 && u[i - 1][1] && u[i + 1][1] && u[i + 1][0]; u[i][1] = last || mid ? '' : 'a'; }
+    return u.map(function (x) { return x[0] + x[1]; }).join('');
+  });
+}
+/* Akasa One "Ask AI" ki awaaz wali window. Isme koi data ya password nahi hai: sirf bola hua text wapas Akasa One ko jaata hai. */
+(function () {
+  var P = {}; location.hash.slice(1).split('&').forEach(function (x) { var i = x.indexOf('='); if (i > 0) P[x.slice(0, i)] = decodeURIComponent(x.slice(i + 1)); });
+  // Text sirf Google Apps Script ke page ko hi bheja jaata hai
+  var okO = /^https:\/\/([a-z0-9-]+\.googleusercontent\.com|script\.google\.com)$/.test(P.o || '') || (/^http:\/\/localhost(:\d+)?$/.test(P.o || '') && location.hostname === 'localhost');
+  var $ = function (i) { return document.getElementById(i); }, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent), rec = null, said = '', quiet = 0, linked = false, done = false, acked = false;
+  function send(m) { if (!okO || !window.opener) return false; m.akasaVoice = 1; m.n = P.n || ''; try { window.opener.postMessage(m, P.o); return true; } catch (e) { return false; } }
+  addEventListener('message', function (e) { if (!okO || e.origin !== P.o || !e.data || e.data.n !== P.n) return; if (e.data.akasaVoiceAck === 'ready') linked = true; if (e.data.akasaVoiceAck === 'got') { acked = true; window.close(); } });
+  function st(t, h) { $('st').textContent = t; if (h !== undefined) $('hp').textContent = h; }
+  function finish(m) {
+    if (done) return; done = true; clearTimeout(quiet); $('mic').className = '';
+    if (m.text) $('tx').textContent = m.text;
+    st('Sending…', ''); send(m);
+    setTimeout(function () {
+      if (acked) return;
+      if (m.text) { st('Could not reach Akasa One', 'Copy the text and paste it in the Ask AI box.'); $('cp').hidden = false; } else st('Could not reach Akasa One', 'Close this window and press 🎤 again.');
+      done = false;
+    }, window.opener ? 2500 : 50);
+  }
+  $('cp').onclick = function () { navigator.clipboard.writeText($('tx').textContent).then(function () { st('Copied', 'Close this window and paste it in the Ask AI box.'); }); };
+  function denied() { $('mic').className = ''; st('Microphone is blocked', phone ? 'Tap the icon next to the address → Permissions → Microphone → Allow. Then press 🎤.' : 'Click the icon left of the address → Microphone → Allow. Then press 🎤.'); }
+  function speech() {
+    var r = new SR(), bad = ''; said = ''; rec = r;
+    r.lang = 'hi-IN'; r.interimResults = true; r.continuous = !phone; r.maxAlternatives = 1;
+    r.onstart = function () { $('mic').className = 'rec'; st('Speak now…', 'Your question is sent when you stop speaking.'); };
+    r.onresult = function (ev) {
+      var t = '';
+      if (phone) t = ev.results[ev.results.length - 1][0].transcript;   // Android har result me poora vaakya dobara deta hai
+      else for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+      said = hiToEn(t.trim()); $('tx').textContent = said;
+      clearTimeout(quiet); quiet = setTimeout(function () { try { r.stop(); } catch (e) {} }, 1700);
+    };
+    r.onerror = function (ev) { bad = ev.error; };
+    r.onend = function () {
+      clearTimeout(quiet); rec = null; $('mic').className = '';
+      if (said) return finish({ text: said });
+      if (/not-allowed/.test(bad)) return denied();
+      if (/service-not-allowed|network|language-not-supported/.test(bad)) return record();
+      if (/audio-capture/.test(bad)) return st('No microphone found', 'Check that a mic or headset is connected, then press 🎤.');
+      st('Could not hear anything', 'Press 🎤 and try again.');
+    };
+    r.start();
+  }
+  /* Jis browser me bol ke likhna nahi hota: record karke Akasa One ko do, wahan text banta hai */
+  function record() {
+    if (!navigator.mediaDevices || !window.MediaRecorder) return st('Voice typing does not work in this browser', 'Please use Google Chrome.');
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      var AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), an = ac.createAnalyser(), d = new Uint8Array(4096), parts = [], heard = false, last = Date.now(), t0 = Date.now();
+      an.fftSize = 4096; ac.createMediaStreamSource(s).connect(an); if (ac.resume) ac.resume();
+      var m = new MediaRecorder(s); rec = { stop: function () { if (m.state !== 'inactive') m.stop(); } };
+      m.ondataavailable = function (e) { if (e.data.size) parts.push(e.data); };
+      m.onstop = function () {
+        clearInterval(iv); s.getTracks().forEach(function (t) { t.stop(); }); rec = null; $('mic').className = '';
+        if (!heard) { ac.close(); return st('Could not hear anything', 'Press 🎤 and try again.'); }
+        var rd = new FileReader(); rd.onload = function () { ac.close(); finish({ audio: rd.result }); }; rd.readAsDataURL(new Blob(parts, { type: m.mimeType || 'audio/webm' }));
+      };
+      m.start(); $('mic').className = 'rec'; st('Speak now…', 'Your question is sent when you stop speaking.');
+      var iv = setInterval(function () {
+        an.getByteTimeDomainData(d); var x = 0; for (var i = 0; i < d.length; i++) x = Math.max(x, Math.abs(d[i] - 128));
+        if (x > 6 || ac.state !== 'running') { heard = true; last = Date.now(); }
+        if ((heard && Date.now() - last > 1800) || Date.now() - t0 > 30000 || (!heard && Date.now() - t0 > 9000)) rec && rec.stop();
+      }, 100);
+    }).catch(function (e) { if (/NotFound/.test(e.name)) st('No microphone found', 'Check that a mic or headset is connected.'); else denied(); });
+  }
+  function go() { if (rec) { try { rec.stop(); } catch (e) {} return; } done = false; $('cp').hidden = true; $('tx').textContent = ''; try { SR ? speech() : record(); } catch (e) { rec = null; st('Press 🎤 and speak', ''); } }
+  $('mic').onclick = go;
+  if (!okO) { st('This window opens from the 🎤 in Akasa One', 'Open Ask AI in Akasa One and press 🎤.'); $('mic').hidden = true; return; }
+  send({ ready: 1 }); go();
+})();
+</script>
+</body>
+</html>
